@@ -1,4 +1,12 @@
 """Integration tests for Flask routes using test client."""
+import io
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 
@@ -278,3 +286,118 @@ class TestNewFeatureUpgrades:
         assert b"1-Click Quick Track" in resp.data
 
 
+class TestTimelineSafety:
+    def _add(self, db, jid, event, notes=None):
+        db.execute("INSERT INTO timeline (job_id, event, event_date, notes) VALUES (?,?,?,?)",
+                   (jid, event, "2026-07-02", notes))
+        db.commit()
+
+    def _rows(self, db, jid):
+        return [(r["event"], r["notes"] or "") for r in db.execute(
+            "SELECT event, notes FROM timeline WHERE job_id=? ORDER BY id", (jid,))]
+
+    def test_init_db_keeps_manual_events(self, app, db, sample_job):
+        import app as app_module
+        jid = sample_job["id"]
+        self._add(db, jid, "Applied")
+        self._add(db, jid, "Sent follow-up email")
+        app_module.init_db()
+        assert ("Sent follow-up email", "") in self._rows(db, jid)
+
+    def test_reset_to_applied_keeps_manual_events(self, client, db, sample_job):
+        jid = sample_job["id"]
+        for ev in ("Applied", "Screening", "Recruiter call"):
+            self._add(db, jid, ev)
+        client.post(f"/job/{jid}/reset-to-applied")
+        assert self._rows(db, jid) == [("Applied", ""), ("Recruiter call", "")]
+
+    def test_reset_keeps_stage_entry_with_a_typed_note(self, client, db, sample_job):
+        jid = sample_job["id"]
+        self._add(db, jid, "Applied", "Initial application")
+        self._add(db, jid, "Screening", "Bulk status update")
+        self._add(db, jid, "Phone Interview", "Spoke about the team")
+        client.post(f"/job/{jid}/reset-to-applied")
+        assert self._rows(db, jid) == [("Applied", "Initial application"),
+                                       ("Phone Interview", "Spoke about the team")]
+
+    def test_clean_button_removes_only_automatic_duplicates(self, client, db, sample_job):
+        jid = sample_job["id"]
+        db.execute("UPDATE jobs SET status='screening' WHERE id=?", (jid,))
+        self._add(db, jid, "Applied")
+        self._add(db, jid, "Screening")
+        self._add(db, jid, "Screening")
+        self._add(db, jid, "Screening", "Second call booked")
+        self._add(db, jid, "Recruiter call")
+        self._add(db, jid, "Recruiter call")
+        client.post(f"/job/{jid}/clean-timeline")
+        assert self._rows(db, jid) == [
+            ("Applied", ""), ("Screening", ""), ("Screening", "Second call booked"),
+            ("Recruiter call", ""), ("Recruiter call", "")]
+
+
+def test_importing_app_leaves_database_and_uploads_alone(tmp_path):
+    root = Path(__file__).resolve().parent.parent
+    for name in ("app.py", "gen_job.py"):
+        shutil.copy(root / name, tmp_path / name)
+    (tmp_path / "jobs.db").write_bytes(b"sentinel")
+    (tmp_path / "uploads").mkdir()
+    pending = tmp_path / "uploads" / "_pending_old.txt"
+    pending.write_text("x")
+    os.utime(pending, (0, 0))
+    result = subprocess.run([sys.executable, "-c", "import app"], cwd=tmp_path,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "jobs.db").read_bytes() == b"sentinel"
+    assert not (tmp_path / "jobs.db.bak").exists()
+    assert pending.exists()
+
+
+class TestRestoreSafety:
+    def _post(self, client, payload, name="x.db"):
+        return client.post("/restore", data={"db_file": (io.BytesIO(payload), name)},
+                           content_type="multipart/form-data", follow_redirects=True)
+
+    def _old_schema_db(self, path):
+        conn = sqlite3.connect(path)
+        conn.execute("""CREATE TABLE jobs (id INTEGER PRIMARY KEY, company TEXT, role TEXT,
+                        jd TEXT, job_url TEXT, applied_date TEXT, status TEXT, source TEXT,
+                        salary_range TEXT, location TEXT, notes TEXT, created_at TEXT,
+                        updated_at TEXT)""")
+        conn.execute("INSERT INTO jobs (company, role, status) VALUES ('Restored Co','QA','applied')")
+        conn.commit()
+        conn.close()
+        return Path(path).read_bytes()
+
+    def test_rejects_non_sqlite(self, client, sample_job):
+        resp = self._post(client, b"not a db")
+        assert b"not a Job Tracker database" in resp.data
+        assert client.get("/").status_code == 200
+
+    def test_rejects_sqlite_without_jobs_table(self, client, sample_job, tmp_path):
+        other = tmp_path / "other.db"
+        conn = sqlite3.connect(other)
+        conn.execute("CREATE TABLE things (a)")
+        conn.commit()
+        conn.close()
+        resp = self._post(client, other.read_bytes())
+        assert b"not a Job Tracker database" in resp.data
+        assert b"Acme Corp" in client.get("/applications").data
+
+    def test_old_schema_works_at_once_and_backup_holds_previous(self, client, sample_job, tmp_path):
+        import app as app_module
+        payload = self._old_schema_db(tmp_path / "old.db")
+        resp = self._post(client, payload, name="BACKUP.DB")
+        assert b"restored successfully" in resp.data
+        assert b"Restored Co" in client.get("/applications").data
+        bak = sqlite3.connect(app_module.DB + ".bak")
+        companies = [r[0] for r in bak.execute("SELECT company FROM jobs")]
+        bak.close()
+        assert companies == ["Acme Corp"]
+
+    def test_startup_does_not_back_up_a_broken_file(self, app):
+        import app as app_module
+        Path(app_module.DB + ".bak").write_bytes(b"good backup")
+        Path(app_module.DB).write_bytes(b"broken")
+        with pytest.raises(sqlite3.DatabaseError):
+            app_module.init_db()
+        assert Path(app_module.DB + ".bak").read_bytes() == b"good backup"
