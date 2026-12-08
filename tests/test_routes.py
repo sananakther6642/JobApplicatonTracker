@@ -401,3 +401,87 @@ class TestRestoreSafety:
         with pytest.raises(sqlite3.DatabaseError):
             app_module.init_db()
         assert Path(app_module.DB + ".bak").read_bytes() == b"good backup"
+
+
+def test_calendar_with_dated_round(client, db, sample_job):
+    db.execute("INSERT INTO interview_rounds (job_id, round_name, interview_date) VALUES (?,?,?)",
+               (sample_job["id"], "Tech", "2026-07-15"))
+    db.commit()
+    resp = client.get("/calendar")
+    assert resp.status_code == 200
+    assert b"Tech" in resp.data
+
+
+def test_star_via_xhr_header_returns_json(client, sample_job):
+    resp = client.post(f"/job/{sample_job['id']}/star",
+                       headers={"X-Requested-With": "XMLHttpRequest"})
+    assert resp.status_code == 200 and resp.get_json()["starred"] is True
+
+
+def test_job_list_star_fetch_sends_xhr_header(client, sample_job):
+    html = client.get("/applications").data.decode()
+    assert "'X-Requested-With': 'XMLHttpRequest' } })" in html
+    assert 'var(--border2)">☆</button>' in html
+
+
+def _reject(db, job_id, reason):
+    db.execute("UPDATE jobs SET status='rejected', rejection_reason=? WHERE id=?", (reason, job_id))
+    db.commit()
+
+
+def _reason(db, job_id):
+    return db.execute("SELECT rejection_reason FROM jobs WHERE id=?", (job_id,)).fetchone()[0]
+
+
+class TestRejectionReason:
+    def _edit(self, client, job_id, **extra):
+        data = {"company": "Acme Corp", "role": "Backend Engineer", "status": "rejected"}
+        data.update(extra)
+        return client.post(f"/job/{job_id}/edit", data=data)
+
+    def test_edit_page_keeps_free_text_reason(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "days_to_rejection=4; note")
+        html = client.get(f"/job/{sample_job['id']}/edit").data
+        assert b'value="days_to_rejection=4; note" selected' in html
+
+    def test_stage_dialog_only_on_status_change(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "")
+        html = client.get(f"/job/{sample_job['id']}/edit").data
+        assert b"""selectedStatus.value !== 'rejected' || "rejected" === 'rejected') return;""" in html
+
+    def test_saving_keeps_multiline_reason_as_stored(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "line one\nline two")
+        self._edit(client, sample_job["id"], rejection_reason="line one\r\nline two")
+        assert _reason(db, sample_job["id"]) == "line one\nline two"
+
+    def test_inline_reject_stores_stage(self, client, db, sample_job):
+        client.post(f"/job/{sample_job['id']}/quick-status",
+                    data={"new_status": "rejected",
+                          "rejection_note": "Early rejection - before interview"})
+        assert _reason(db, sample_job["id"]).startswith("Early rejection")
+
+    def test_inline_reject_keeps_existing_reason(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "days_to_rejection=4")
+        client.post(f"/job/{sample_job['id']}/quick-status",
+                    data={"new_status": "rejected", "rejection_note": "Post rejection - x"})
+        assert _reason(db, sample_job["id"]) == "days_to_rejection=4"
+
+    def test_edit_form_reject_stores_stage(self, client, db, sample_job):
+        self._edit(client, sample_job["id"], rejection_reason="",
+                   status_note="Post rejection - after interview")
+        assert _reason(db, sample_job["id"]) == "Post rejection - after interview"
+
+    def test_free_text_rejection_is_not_an_interview(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "days_to_rejection=4")
+        assert b"0 of 1 reached interview stage" in client.get("/stats").data
+
+    def test_post_rejection_reason_counts_as_interview(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "Post rejection - after interview")
+        assert b"1 of 1 reached interview stage" in client.get("/stats").data
+
+    def test_post_rejection_recorded_only_in_timeline_still_counts(self, client, db, sample_job):
+        _reject(db, sample_job["id"], "")
+        db.execute("INSERT INTO timeline (job_id, event, notes) VALUES (?,?,?)",
+                   (sample_job["id"], "Rejected", "Post rejection - after interview"))
+        db.commit()
+        assert b"1 of 1 reached interview stage" in client.get("/stats").data
