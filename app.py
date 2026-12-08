@@ -380,6 +380,9 @@ REJECTION_REASONS = [
     "Overqualified", "Position filled", "Culture fit", "Other"
 ]
 
+# Start of the notes written by the "How were you rejected?" dialog
+REJECTION_STAGE_PREFIXES = ("Early rejection", "Post rejection")
+
 
 def compute_priority(job, today_d=None):
     """Compute a 0-100 priority score for a job card.
@@ -669,7 +672,8 @@ def dashboard():
         reached_interview = conn.execute("""
             SELECT COUNT(DISTINCT id) FROM jobs WHERE
             status IN ('phone_interview', 'technical_interview', 'final_interview', 'offer')
-            OR (status = 'rejected' AND (rejection_reason IS NULL OR rejection_reason NOT LIKE 'Early rejection%'))
+            OR (status = 'rejected' AND rejection_reason LIKE 'Post rejection%')
+            OR (status = 'rejected' AND id IN (SELECT job_id FROM timeline WHERE notes LIKE 'Post rejection%'))
             OR id IN (SELECT job_id FROM interview_rounds)
             OR id IN (SELECT job_id FROM timeline WHERE event IN ('Phone Interview', 'Technical Interview', 'Final Interview', 'Screening'))
         """).fetchone()[0]
@@ -1211,6 +1215,15 @@ def edit_job(job_id):
         if request.method == "POST":
             old_status = job["status"]
             new_status = request.form.get("status", old_status)
+            reason = request.form.get("rejection_reason", "")
+            status_note = request.form.get("status_note", "")
+            if (new_status == "rejected" and not reason
+                    and status_note.startswith(REJECTION_STAGE_PREFIXES)):
+                reason = status_note
+            # Browsers send line breaks as CRLF; keep the stored text unchanged.
+            stored = job["rejection_reason"] or ""
+            if reason.replace("\r\n", "\n") == stored.replace("\r\n", "\n"):
+                reason = stored
             conn.execute(
                 """UPDATE jobs SET
                    company=?, role=?, jd=?, job_url=?, applied_date=?,
@@ -1240,7 +1253,7 @@ def edit_job(job_id):
                     request.form.get("resume_version", ""),
                     (lambda x: int(x) if x and x.isdigit() else 0)(request.form.get("interest_score", "")),
                     request.form.get("next_action", ""),
-                    request.form.get("rejection_reason", ""),
+                    reason,
                     job_id,
                 ),
             )
@@ -1584,6 +1597,13 @@ def quick_status(job_id):
                     "UPDATE jobs SET rejection_reason=? WHERE id=?",
                     (rejection_reason, job_id)
                 )
+            elif new_status == "rejected" and rejection_note.startswith(REJECTION_STAGE_PREFIXES):
+                # Only fill an empty reason: never replace text already there
+                conn.execute(
+                    "UPDATE jobs SET rejection_reason=? WHERE id=? "
+                    "AND (rejection_reason IS NULL OR rejection_reason='')",
+                    (rejection_note, job_id)
+                )
             if not skip_timeline:
                 conn.execute(
                     "INSERT INTO timeline (job_id, event, event_date, notes) VALUES (?,?,date('now'),?)",
@@ -1901,7 +1921,7 @@ def calendar_view():
     for r in rounds:
         key = r["interview_date"][:10] if r["interview_date"] else ""
         if key:
-            by_date.setdefault(key, []).append(r)
+            by_date.setdefault(key, []).append(dict(r))
     today = date.today()
     return render_template(
         "calendar.html",
@@ -2505,7 +2525,8 @@ def stats():
         reached_interview = conn.execute("""
             SELECT COUNT(DISTINCT id) FROM jobs WHERE
             status IN ('phone_interview', 'technical_interview', 'final_interview', 'offer')
-            OR (status = 'rejected' AND (rejection_reason IS NULL OR rejection_reason NOT LIKE 'Early rejection%'))
+            OR (status = 'rejected' AND rejection_reason LIKE 'Post rejection%')
+            OR (status = 'rejected' AND id IN (SELECT job_id FROM timeline WHERE notes LIKE 'Post rejection%'))
             OR id IN (SELECT job_id FROM interview_rounds)
             OR id IN (SELECT job_id FROM timeline WHERE event IN ('Phone Interview', 'Technical Interview', 'Final Interview', 'Screening'))
         """).fetchone()[0]

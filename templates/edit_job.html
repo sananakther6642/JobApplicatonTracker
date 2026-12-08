@@ -44,6 +44,9 @@
           {% for r in rejection_reasons %}
           <option value="{{ r }}" {% if job.rejection_reason == r %}selected{% endif %}>{{ r }}</option>
           {% endfor %}
+          {% if job.rejection_reason and job.rejection_reason not in rejection_reasons %}
+          <option value="{{ job.rejection_reason }}" selected>{{ job.rejection_reason[:60] }}{% if job.rejection_reason|length > 60 %}…{% endif %}</option>
+          {% endif %}
         </select>
       </div>
     </div>
@@ -237,7 +240,8 @@ window.addEventListener('beforeunload', e => {
 // Rejection stage modal — intercept submit when rejected is chosen
 document.getElementById('edit-job-form').addEventListener('submit', function(e) {
   const selectedStatus = document.querySelector('input[name="status"]:checked');
-  if (!selectedStatus || selectedStatus.value !== 'rejected') return;
+  // Ask only when the status changes to rejected, not on every later save
+  if (!selectedStatus || selectedStatus.value !== 'rejected' || {{ job.status | tojson }} === 'rejected') return;
   // Only intercept if status_note is empty (user hasn't typed their own note)
   const noteField = document.querySelector('input[name="status_note"]');
   if (noteField && noteField.value.trim()) return; // user already wrote a note, respect it

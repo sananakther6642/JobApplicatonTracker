@@ -108,7 +108,7 @@ const STATUS_CLASS_MAP = {
                  data-starred="{{ '1' if job.starred else '0' }}"
                  data-company="{{ job.company | e }}"
                  onclick="toggleStar(this, {{ job.id }}); event.stopPropagation()"
-                 style="font-size:17px;padding:0;line-height:1;flex-shrink:0;color:{% if job.starred %}#f59e0b{% else %}var(--border2){% endif %}">★</button>
+                 style="font-size:17px;padding:0;line-height:1;flex-shrink:0;color:{% if job.starred %}#f59e0b{% else %}var(--border2){% endif %}">{{ '★' if job.starred else '☆' }}</button>
 
         <span style="font-weight:700;font-size:16px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ job.company }}</span>
 
@@ -272,7 +272,7 @@ function toggleAll(cb) {
 // Feature 10: star with toast
 function toggleStar(btn, jobId) {
   const company = btn.dataset.company || 'Job';
-  fetch(`/job/${jobId}/star`, { method: 'POST' })
+  fetch(`/job/${jobId}/star`, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
     .then(r => r.json()).then(data => {
       btn.textContent = data.starred ? '★' : '☆';
       btn.dataset.starred = data.starred ? '1' : '0';
