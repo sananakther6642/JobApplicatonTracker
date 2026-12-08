@@ -9,7 +9,7 @@
   </div>
 </div>
 
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
+<div class="stack-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
 
   <!-- LEFT: input form -->
   <div class="card" style="padding:24px">
@@ -26,7 +26,7 @@
           required>{{ request.form.get('jd_text', '') or job.jd }}</textarea>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px">
+      <div class="stack-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px">
         <div>
           <label style="font-weight:600;font-size:12px;display:block;margin-bottom:5px;color:var(--text2)">CV / Resume PDF <span style="font-weight:400">(optional)</span></label>
           <input type="file" name="cv_pdf" accept=".pdf"
@@ -319,11 +319,13 @@ function pushJob() {
       const warn = body.duplicate_warning ? ' (duplicate warning)' : '';
       showResult('success',
         `Pushed! <a href="${body.url}" style="color:inherit;font-weight:700">View job #${body.id}</a>${warn}`);
+      // Stay disabled: a second click would create a duplicate job
+      btn.textContent = '✓ Pushed';
     } else {
       showResult('error', body.error || 'Push failed');
+      btn.textContent = '🚀 Push to Tracker';
+      btn.disabled = false;
     }
-    btn.textContent = '🚀 Push to Tracker';
-    btn.disabled = false;
   })
   .catch(err => {
     showResult('error', 'Network error: ' + err.message);

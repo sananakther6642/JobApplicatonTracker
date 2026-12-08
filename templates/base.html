@@ -239,6 +239,8 @@
   .form-row.cols3 { grid-template-columns: 1fr 1fr 1fr; }
 
   .detail-grid { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
+  .stack-grid > * { min-width: 0; }
+  @media (max-width: 768px) { .stack-grid { grid-template-columns: minmax(0, 1fr) !important; } }
 
   /* ── Status colors — richer ── */
   .s-applied    { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
@@ -389,9 +391,9 @@
   #gen-tip a { color:#a5b4fc; font-weight:700; text-decoration:none; }
   #gen-tip a:hover { color:#c7d2fe; }
   #gen-tip-close { background:none; border:none; color:#a5b4fc; font-size:18px; cursor:pointer; line-height:1; padding:0 0 0 4px; flex-shrink:0; margin-left:auto; }
-  .toast-undo { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.25); color:#fff; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:12px; font-weight:600; }
-  .toast-undo:hover { background:rgba(255,255,255,.25); }
-  .toast-close { background:none; border:none; color:rgba(255,255,255,.5); cursor:pointer; font-size:16px; padding:0 2px; margin-left:auto; line-height:1; }
+  .toast-undo { background:transparent; border:1px solid currentColor; color:inherit; border-radius:6px; padding:3px 10px; cursor:pointer; font-size:12px; font-weight:600; }
+  .toast-undo:hover { background:rgba(127,127,127,.2); }
+  .toast-close { background:none; border:none; color:inherit; opacity:.6; cursor:pointer; font-size:16px; padding:0 2px; margin-left:auto; line-height:1; }
 
   /* ── Status dropdown ── */
   .status-dropdown {
@@ -442,15 +444,16 @@
   /* ── Mobile ── */
   @media (max-width: 768px) {
     .container { padding: 16px; }
-    nav { padding: 0 14px; gap: 2px; height: auto; min-height: 58px; flex-wrap: nowrap; }
+    nav { padding: 0 14px; gap: 2px; height: auto; min-height: 58px; flex-wrap: wrap; }
     .nav-main-links { display: none; flex-direction: column; gap: 4px;
-      position: absolute; top: 58px; left: 0; right: 0;
+      position: absolute; top: 100%; left: 0; right: 0;
       background: var(--nav-bg); backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border); padding: 12px 16px;
       z-index: 99;
     }
     .nav-main-links.open { display: flex; }
-    .nav-end { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+    .nav-end { display: flex; align-items: center; gap: 6px; margin-left: auto;
+      flex-wrap: wrap; row-gap: 6px; padding: 6px 0; }
     .hamburger {
       display: flex; flex-direction: column; justify-content: center;
       gap: 5px; background: none; border: none; cursor: pointer;
@@ -593,6 +596,9 @@ document.addEventListener('DOMContentLoaded', function() {
   }, 300000);
 });
 
+// Escape stored text before it goes into innerHTML
+function escHTML(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+
 // Toast system
 function showToast(msg, undoCallback, autoDismissMs) {
   const container = document.getElementById('toast-container');
@@ -659,7 +665,10 @@ function highlightSearch(term) {
   cards.forEach(card => {
     card.querySelectorAll('span, div').forEach(el => {
       if (el.children.length === 0 && el.textContent.trim()) {
-        el.innerHTML = el.textContent.replace(re, '<mark style="background:#fef08a;border-radius:2px;padding:0 1px">$1</mark>');
+        // split() puts the matches at odd positions; every part is escaped
+        el.innerHTML = el.textContent.split(re).map((part, i) => i % 2
+          ? '<mark style="background:#fef08a;border-radius:2px;padding:0 1px">' + escHTML(part) + '</mark>'
+          : escHTML(part)).join('');
       }
     });
   });
@@ -672,6 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Keyboard shortcuts (Feature 11)
 document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || document.activeElement.isContentEditable) return;
   if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
   if (e.key === 'n' || e.key === 'N') window.location.href = '/add';
   if (e.key === 'g' || e.key === 'G') window.location.href = '/generate';

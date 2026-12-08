@@ -161,7 +161,7 @@
       <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Auto-named as <code style="background:var(--bg);padding:1px 6px;border-radius:4px;font-size:11px">company_role_type.pdf</code></p>
 
       <div id="upload-rows">
-        <div class="upload-row" style="display:flex;gap:10px;margin-bottom:10px;align-items:center">
+        <div class="upload-row" style="display:flex;gap:10px;margin-bottom:10px;align-items:center;flex-wrap:wrap">
           <input type="file" name="documents" accept=".pdf,.doc,.docx,.txt"
                  style="flex:1;padding:7px;background:var(--bg);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-size:13px">
           <select name="doc_types"
@@ -185,7 +185,7 @@ function addRow() {
   const c = document.getElementById('upload-rows');
   const r = document.createElement('div');
   r.className = 'upload-row';
-  r.style.cssText = 'display:flex;gap:10px;margin-bottom:10px;align-items:center';
+  r.style.cssText = 'display:flex;gap:10px;margin-bottom:10px;align-items:center;flex-wrap:wrap';
   r.innerHTML = `
     <input type="file" name="documents" accept=".pdf,.doc,.docx,.txt"
            style="flex:1;padding:7px;background:var(--bg);border:1px solid var(--border2);border-radius:8px;color:var(--text);font-size:13px">

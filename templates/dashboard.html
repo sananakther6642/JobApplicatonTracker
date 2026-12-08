@@ -105,7 +105,7 @@
   color: var(--accent);
 }
 </style>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+<div class="dashboard-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
 
   {% if weekly_goal %}
   {% set goal_pct = [(this_week_count / weekly_goal * 100)|int, 100]|min %}
@@ -194,10 +194,10 @@
 {% endif %}
 
 <!-- ── Main 2-col layout ── -->
-<div style="display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start">
+<div class="dashboard-grid" style="display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start">
 
   <!-- LEFT: Pipeline + To Do -->
-  <div style="display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
 
     <!-- To Do -->
     {% if next_action_jobs %}
@@ -282,7 +282,7 @@
   </div><!-- end left col -->
 
   <!-- RIGHT sidebar -->
-  <div style="display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
 
     <!-- Funnel -->
     <div class="card" style="padding:16px">
