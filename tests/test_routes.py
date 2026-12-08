@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -522,3 +523,50 @@ def test_contact_delete_has_valid_confirm(client, db):
     db.commit()
     expected = b"""onsubmit='return confirm("Delete " + "Jane Doe" + "?")'"""
     assert expected in client.get("/contacts").data
+
+
+def test_stats_post_rejections_need_an_interview(client, db, sample_job):
+    _reject(db, sample_job["id"], "days_to_rejection=4")
+    html = client.get("/stats").data.decode()
+    card = html.split("Post Rejections")[0].rsplit("<div style=\"font-size:20px", 1)[1]
+    assert ">0</div>" in card
+
+
+def test_stats_heatmap_includes_today(client, sample_job):
+    assert date.today().isoformat().encode() in client.get("/stats").data
+
+
+def test_stats_velocity_shows_empty_weeks(client, db):
+    monday = date.today() - timedelta(days=date.today().weekday())
+    for weeks_ago in (0, 3):
+        db.execute("INSERT INTO jobs (company, role, applied_date) VALUES ('A','B',?)",
+                   ((monday - timedelta(weeks=weeks_ago)).isoformat(),))
+    db.commit()
+    html = client.get("/stats").data.decode()
+    chart = html.split("(Last 12 Weeks)")[1].split("Conversion Funnel")[0]
+    for weeks_ago in range(12):
+        label = (monday - timedelta(weeks=weeks_ago)).isoformat()[5:]
+        assert f">{label}</span>" in chart
+
+
+def test_offers_top_reads_german_thousands_separator(client, db):
+    for company, salary in (("Month Co", "€800/month"), ("Year Co", "65.000 EUR")):
+        db.execute("INSERT INTO jobs (company, role, status, salary_range) VALUES (?,?,?,?)",
+                   (company, "QA", "offer", salary))
+    db.commit()
+    html = client.get("/offers").data.decode()
+    assert html.count(">Top</span>") == 1
+    before_top = html.split(">Top</span>")[0]
+    assert before_top.rfind("Year Co") > before_top.rfind("Month Co")
+
+
+def test_uppercase_csv_extension_is_accepted(client, db):
+    data = {"csv_file": (io.BytesIO(b"company,role\nUpper Co,QA\n"), "JOBS.CSV")}
+    client.post("/import/csv", data=data, content_type="multipart/form-data")
+    assert db.execute("SELECT COUNT(*) FROM jobs WHERE company='Upper Co'").fetchone()[0] == 1
+
+
+def test_print_view_back_link_goes_to_job(client, sample_job):
+    html = client.get(f"/job/{sample_job['id']}/print").data.decode()
+    assert f'href="/job/{sample_job["id"]}"' in html
+    assert "history.back" not in html

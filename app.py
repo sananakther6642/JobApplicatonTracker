@@ -2118,7 +2118,7 @@ def export_report():
 def import_csv():
     if request.method == "POST":
         f = request.files.get("csv_file")
-        if not f or not f.filename.endswith(".csv"):
+        if not f or not f.filename.lower().endswith(".csv"):
             flash("Please upload a valid .csv file.", "error")
             return redirect(url_for("import_csv"))
 
@@ -2317,6 +2317,8 @@ def offers():
     highest_salary = None
     for job in offer_jobs:
         sr = job['salary_range'] or ''
+        # Drop thousands separators: 65.000 and 65,000 both mean 65000
+        sr = re.sub(r'(?<=\d)[.,](?=\d{3}(?!\d))', '', sr)
         # Extract first number from salary string
         nums = re.findall(r'\d[\d,]*', sr.replace('k', '000').replace('K', '000'))
         if nums:
@@ -2567,20 +2569,15 @@ def stats():
         """).fetchall()
 
         # Weekly velocity: last 12 weeks (Mon-Sun buckets)
-        weekly_velocity_raw = conn.execute("""
-            SELECT
-                strftime('%Y-W%W', applied_date) as week_key,
-                date(applied_date, 'weekday 0', '-6 days') as week_start,
-                COUNT(*) as cnt
-            FROM jobs WHERE applied_date != ''
-            GROUP BY week_key
-            ORDER BY week_key DESC
-            LIMIT 12
-        """).fetchall()
-        weekly_velocity = list(reversed([
-            {"week": r["week_start"] or r["week_key"], "cnt": r["cnt"]}
-            for r in weekly_velocity_raw
-        ]))
+        applied_days = [r["applied_date"][:10] for r in conn.execute(
+            "SELECT applied_date FROM jobs WHERE applied_date != ''")]
+        this_monday = date.today() - timedelta(days=date.today().weekday())
+        weekly_velocity = []
+        for i in range(11, -1, -1) if applied_days else []:
+            week_start = this_monday - timedelta(weeks=i)
+            first, after = week_start.isoformat(), (week_start + timedelta(days=7)).isoformat()
+            weekly_velocity.append(
+                {"week": first, "cnt": sum(first <= d < after for d in applied_days)})
 
         # Source funnel: per source — applied count, interview count, offer count
         source_funnel_raw = conn.execute("""
@@ -2619,9 +2616,8 @@ def stats():
 
     # Generate 52-week grid for heatmap
     today_d = date.today()
-    start = today_d - timedelta(days=363)
-    # Align to Monday
-    start = start - timedelta(days=start.weekday())
+    # 52 whole weeks (Monday first), the last one being the current week
+    start = today_d - timedelta(days=today_d.weekday()) - timedelta(weeks=51)
     heatmap_weeks = []
     for w in range(52):
         week = []
@@ -2630,15 +2626,22 @@ def stats():
             week.append(day.isoformat())
         heatmap_weeks.append(week)
 
-        # Rejection breakdown: Early vs Post
-        early_rejections = conn.execute("""
-            SELECT COUNT(*) FROM jobs 
-            WHERE status='rejected' AND (rejection_reason LIKE 'Early rejection%' OR rejection_reason LIKE 'Early%')
-        """).fetchone()[0]
-        total_rejected = funnel_counts.get("rejected", 0)
-        post_rejections = max(0, total_rejected - early_rejections)
-        early_reject_rate = round(early_rejections / total * 100, 1) if total else 0
-        post_reject_rate = round(post_rejections / reached_interview * 100, 1) if reached_interview else 0
+    # Rejection breakdown: Early vs Post
+    early_rejections = conn.execute("""
+        SELECT COUNT(*) FROM jobs 
+        WHERE status='rejected' AND (rejection_reason LIKE 'Early rejection%' OR rejection_reason LIKE 'Early%')
+    """).fetchone()[0]
+    # Same evidence of an interview as reached_interview above
+    post_rejections = conn.execute("""
+        SELECT COUNT(*) FROM jobs WHERE status='rejected' AND (
+            rejection_reason LIKE 'Post rejection%'
+            OR id IN (SELECT job_id FROM timeline WHERE notes LIKE 'Post rejection%')
+            OR id IN (SELECT job_id FROM interview_rounds)
+            OR id IN (SELECT job_id FROM timeline WHERE event IN ('Phone Interview', 'Technical Interview', 'Final Interview', 'Screening'))
+        )
+    """).fetchone()[0]
+    early_reject_rate = round(early_rejections / total * 100, 1) if total else 0
+    post_reject_rate = round(post_rejections / reached_interview * 100, 1) if reached_interview else 0
 
     return render_template(
         "stats.html",
