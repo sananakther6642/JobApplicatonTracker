@@ -64,7 +64,7 @@
 <!-- Print button (hidden in print) -->
 <div class="no-print" style="margin-bottom:20px;display:flex;gap:10px;align-items:center">
   <button type="button" onclick="window.print()" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer">🖨 Print</button>
-  <a href="javascript:history.back()" style="color:#64748b;font-size:13px">← Back</a>
+  <a href="{{ url_for('job_detail', job_id=job.id) }}" style="color:#64748b;font-size:13px">← Back</a>
 </div>
 
 <!-- Header -->

@@ -212,7 +212,7 @@ document.querySelectorAll('input[name="status"]').forEach(radio => {
   const scoreNames = ['', 'Low', 'Below average', 'Average', 'High', 'Very high'];
   function updateStars(val) {
     labels.forEach((lbl, idx) => {
-      lbl.style.color = (idx < val) ? '#f59e0b' : '#e2e8f0';
+      lbl.style.color = (idx < val) ? '#f59e0b' : 'var(--border2)';
     });
     scoreLabel.textContent = val > 0 ? scoreNames[val] : 'Not set';
   }

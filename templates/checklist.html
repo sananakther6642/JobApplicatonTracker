@@ -162,6 +162,8 @@ function deleteCheckItem(btn, itemId) {
     .then(r => r.json())
     .then(data => {
       if (data.ok) {
+        // Reload to bring back the empty state and "Load default checklist"
+        if (data.total_count === 0) { location.reload(); return; }
         const itemRow = btn.closest('.cl-item');
         if (itemRow) itemRow.remove();
 

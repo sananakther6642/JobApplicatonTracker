@@ -128,9 +128,10 @@ const TODAY = '{{ today }}';
 let currentYear, currentMonth;
 
 function initCalendar() {
-  const t = new Date(TODAY);
-  currentYear = t.getFullYear();
-  currentMonth = t.getMonth();
+  // new Date('YYYY-MM-DD') is UTC midnight, which is the day before west of UTC
+  const [y, m] = TODAY.split('-').map(Number);
+  currentYear = y;
+  currentMonth = m - 1;
   renderCalendar();
 }
 

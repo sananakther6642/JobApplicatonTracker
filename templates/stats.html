@@ -166,7 +166,7 @@
 <div class="card" style="padding:20px 24px;margin-bottom:20px">
   <div class="section-title">📈 Application Velocity (Last 12 Weeks)</div>
   {% set max_vel = weekly_velocity | map(attribute='cnt') | max %}
-  <div style="display:flex;align-items:flex-end;gap:8px;height:90px;margin-top:12px">
+  <div style="display:flex;align-items:flex-end;gap:8px;min-height:90px;margin-top:12px;overflow-x:auto">
     {% for w in weekly_velocity %}
     {% set h = ((w.cnt / max_vel) * 75) | int if max_vel > 0 else 0 %}
     <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
@@ -181,7 +181,7 @@
 
 <!-- Source Conversion Funnel (Feature 9) -->
 {% if source_funnel %}
-<div class="card" style="padding:20px 24px;margin-bottom:20px">
+<div class="card" style="padding:20px 24px;margin-bottom:20px;overflow-x:auto">
   <div class="section-title">🎯 Conversion Funnel by Source</div>
   <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:8px">
     <thead>
@@ -233,7 +233,7 @@
 
 <!-- Response Rate by Source -->
 {% if source_stats %}
-<div class="card" style="padding:20px 24px;margin-bottom:20px">
+<div class="card" style="padding:20px 24px;margin-bottom:20px;overflow-x:auto">
   <div class="section-title">Response Rate by Source</div>
   <table style="width:100%;border-collapse:collapse;font-size:13px">
     <thead>

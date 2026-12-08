@@ -32,8 +32,8 @@
       <option value="status"       {% if current_sort=='status' %}selected{% endif %}>Status</option>
     </select>
     <select name="order" id="order-select" class="form-input" style="width:130px">
-      <option value="desc" {% if current_order=='desc' %}selected{% endif %}>Newest First</option>
-      <option value="asc"  {% if current_order=='asc' %}selected{% endif %}>Oldest First</option>
+      <option value="desc" {% if current_order=='desc' %}selected{% endif %}>Descending</option>
+      <option value="asc"  {% if current_order=='asc' %}selected{% endif %}>Ascending</option>
     </select>
     <button type="submit" class="btn btn-secondary">Search</button>
     {% if current_search or current_status or current_tag or starred_only %}
@@ -126,7 +126,7 @@ const STATUS_CLASS_MAP = {
 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:4px" onclick="event.stopPropagation()">
           {% set pscore = priority_scores.get(job.id, 0) %}
           {% if pscore >= 60 %}
-          <span title="Priority: High" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:#fef2f2;color:#ef4444;border:1px solid #fecaca">🔥 High</span>
+          <span title="Priority: High" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--danger-light);color:#ef4444;border:1px solid #fecaca">🔥 High</span>
           {% elif pscore >= 35 %}
           <span title="Priority: Medium" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--warn-light);color:var(--warn);border:1px solid #fde68a">⚡ Med</span>
           {% endif %}

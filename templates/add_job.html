@@ -95,7 +95,7 @@
         <label class="form-label">Interest Score</label>
         <div style="display:flex;gap:4px;align-items:center" id="interest-stars">
           {% for i in range(1,6) %}
-          <label style="cursor:pointer;font-size:24px;color:#e2e8f0;transition:color 0.1s" class="interest-star-label">
+          <label style="cursor:pointer;font-size:24px;color:var(--border2);transition:color 0.1s" class="interest-star-label">
             <input type="radio" name="interest_score" value="{{ i }}" style="display:none">
             ★
           </label>
@@ -205,7 +205,7 @@ function addRow() {
   const scoreNames = ['', 'Low', 'Below average', 'Average', 'High', 'Very high'];
   function updateStars(val) {
     labels.forEach((lbl, idx) => {
-      lbl.style.color = (idx < val) ? '#f59e0b' : '#e2e8f0';
+      lbl.style.color = (idx < val) ? '#f59e0b' : 'var(--border2)';
     });
     scoreLabel.textContent = val > 0 ? scoreNames[val] : 'Not set';
   }
@@ -235,7 +235,9 @@ window.addEventListener('beforeunload', e => {
 
 // Feature 14: Auto-save drafts to localStorage
 const DRAFT_KEY = 'job_tracker_draft';
-const fields = ['company','role','source','location','salary_range','notes','job_url','tags','next_action'];
+const fields = ['company','role','source','location','salary_range','notes','job_url','tags','next_action',
+  'jd','applied_date','status','follow_up_date','offer_deadline','resume_version',
+  'recruiter_name','recruiter_email','recruiter_phone','recruiter_linkedin'];
 
 function saveDraft() {
   const data = {};
@@ -243,6 +245,8 @@ function saveDraft() {
     const el = document.querySelector(`[name="${f}"]`);
     if (el) data[f] = el.value;
   });
+  const score = document.querySelector('input[name="interest_score"]:checked');
+  if (score) data.interest_score = score.value;
   localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
 }
 
@@ -255,6 +259,9 @@ function restoreDraft() {
     const el = document.querySelector(`[name="${f}"]`);
     if (el && data[f]) { el.value = data[f]; restored = true; }
   });
+  // Clicking the star label also repaints the stars
+  const star = document.querySelector(`input[name="interest_score"][value="${Number(data.interest_score)}"]`);
+  if (star) { star.parentElement.click(); restored = true; }
   if (restored) {
     document.getElementById('draft-banner').style.display = 'flex';
   }
