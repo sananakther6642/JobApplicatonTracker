@@ -59,3 +59,28 @@ desktop.ini
 
 # Agent local customization
 .agents/
+
+# Private, never publish
+/applications/
+/master_cv_cover_letter/
+/old_cv_coverletter/
+/fanuc_example/
+/backups/
+/reference/
+/fairs/
+/docs_for-zeugniss/
+/tools/
+/jobpilot-ai/
+/.claude/
+/.superpowers/
+# photos, signature, documents and exports dropped in the root
+/*.png
+/*.jpg
+/*.JPG
+/*.jpeg
+/*.pdf
+/*.docx
+/*.xlsx
+/*.csv
+/*.zip
+/*.db.bak*

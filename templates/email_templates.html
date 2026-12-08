@@ -116,19 +116,15 @@ function getSuggestions(placeholder) {
   } else if (p === 'YOUR_NAME') {
     const v = SETTINGS['your_name'];
     if (v) addUser(v, 'saved in settings');
-    addStatic('Sanan Akther');
   } else if (p === 'YOUR_EMAIL') {
     const v = SETTINGS['your_email'];
     if (v) addUser(v, 'saved in settings');
-    addStatic('sananakther@gmail.com');
   } else if (p === 'YOUR_PHONE') {
     const v = SETTINGS['your_phone'];
     if (v) addUser(v, 'saved in settings');
-    addStatic('+49 000 0000000');
   } else if (p === 'LINKEDIN_URL') {
     const v = SETTINGS['linkedin_url'];
     if (v) addUser(v, 'saved in settings');
-    addStatic('linkedin.com/in/sananakther');
   } else if (p === 'RELEVANT_SKILL' || p === "YOUR_SKILL/EXPERIENCE" || p === 'RELEVANT_AREA') {
     ['Python automation', 'ECU flashing & diagnostics (UDS, DoIP, CAN)',
      'CI/CD pipeline development', 'embedded test automation',
