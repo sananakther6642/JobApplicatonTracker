@@ -1,0 +1,27 @@
+name: Bug report
+description: Something in the tracker does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove names, companies, emails and phone numbers from text and screenshots. Do not attach your jobs.db.
+  - type: textarea
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Open the Kanban page
+        2. Drag a card to Rejected
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What you expected
+  - type: input
+    attributes:
+      label: System and browser
+      placeholder: macOS, Python 3.11, Safari
