@@ -67,9 +67,6 @@ def _cleanup_orphaned_pending_uploads(max_age_hours: int = 24):
         pass
 
 
-_cleanup_orphaned_pending_uploads()
-
-
 def _save_pending_upload_raw(f, doc_type):
     """Save an uploaded file exactly ONCE, under a generic pending name (we
     don't know company/role yet at this point). Returns the pending
@@ -161,10 +158,42 @@ def get_db():
     return conn
 
 
-def init_db():
-    if os.path.isfile(DB) and os.path.getsize(DB) > 0:
+def _is_sqlite_file(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(16) == b"SQLite format 3\x00"
+    except OSError:
+        return False
+
+
+def _is_tracker_db(path):
+    """True if path is a readable SQLite database with this app's jobs table."""
+    if not _is_sqlite_file(path):
+        return False
+    try:
+        conn = sqlite3.connect(path)
         try:
-            shutil.copy2(DB, f"{DB}.bak")
+            conn.execute("SELECT company, role, status, applied_date FROM jobs LIMIT 1")
+            return conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def _backup_db():
+    """Copy the database to jobs.db.bak. A file that is not SQLite is never
+    copied, so it cannot replace a good backup. Returns True if copied."""
+    if not _is_sqlite_file(DB):
+        return False
+    shutil.copy2(DB, f"{DB}.bak")
+    return True
+
+
+def init_db(backup=True):
+    if backup:
+        try:
+            _backup_db()
         except OSError:
             pass
     with get_db() as conn:
@@ -299,15 +328,6 @@ def init_db():
                 conn.execute(f"ALTER TABLE contacts ADD COLUMN {col} {typedef}")
             except Exception:
                 pass  # Column already exists
-
-        # Clean existing timeline entries across all jobs
-        try:
-            jobs = conn.execute("SELECT id FROM jobs").fetchall()
-            for j in jobs:
-                clean_timeline_for_job(conn, j["id"])
-        except Exception:
-            pass
-
 
 
 STATUSES = [
@@ -1342,7 +1362,26 @@ def delete_doc(doc_id):
 # Timeline events
 # ---------------------------------------------------------------------------
 
+# Notes the app writes on its own. A timeline row with any other note holds
+# something the user typed, so cleaning must not remove it.
+AUTO_TIMELINE_NOTES = {
+    "",
+    "Initial application",
+    "Quick add",
+    "Bulk status update",
+    "Early rejection — application rejected before any interview",
+    "Post rejection — rejected after screening/interview stage",
+}
+
+
+def _is_auto_status_entry(item):
+    return (item["event"] in STATUS_LABELS.values()
+            and (item["notes"] or "") in AUTO_TIMELINE_NOTES)
+
+
 def clean_timeline_for_job(conn, job_id):
+    """Remove repeated or reset stage entries that the app added itself.
+    Events the user added are always kept."""
     job = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
     if not job:
         return
@@ -1360,7 +1399,7 @@ def clean_timeline_for_job(conn, job_id):
         for item in timeline:
             if item["event"] == "Applied" and first_applied_id is None:
                 first_applied_id = item["id"]
-            elif first_applied_id is not None:
+            elif first_applied_id is not None and _is_auto_status_entry(item):
                 to_delete.add(item["id"])
     else:
         first_applied = False
@@ -1369,11 +1408,10 @@ def clean_timeline_for_job(conn, job_id):
             ev = item["event"]
             tid = item["id"]
             if ev == "Applied":
-                if first_applied:
+                if first_applied and _is_auto_status_entry(item):
                     to_delete.add(tid)
-                else:
-                    first_applied = True
-            elif ev == prev_event:
+                first_applied = True
+            elif ev == prev_event and _is_auto_status_entry(item):
                 to_delete.add(tid)
             prev_event = ev
 
@@ -1556,8 +1594,8 @@ def quick_status(job_id):
 
 @app.route("/job/<int:job_id>/reset-to-applied", methods=["POST"])
 def reset_to_applied(job_id):
-    """Reset a job to Applied status and clean up spurious stage
-    entries from the timeline, keeping only the original initial application."""
+    """Reset a job to Applied status and remove the stage entries the app
+    added to the timeline. Events the user added are kept."""
     with get_db() as conn:
         job = conn.execute("SELECT id FROM jobs WHERE id=?", (job_id,)).fetchone()
         if not job:
@@ -2153,16 +2191,29 @@ def backup_db():
 def restore_db():
     if request.method == "POST":
         f = request.files.get("db_file")
-        if not f or not f.filename.endswith(".db"):
+        if not f or not f.filename.lower().endswith(".db"):
             flash("Please upload a valid .db file.", "error")
             return redirect(url_for("restore_db"))
+        upload_path = DB + ".upload"
         try:
-            backup_path = DB + ".bak"
-            shutil.copy2(DB, backup_path)
-            f.save(DB)
-            flash("Database restored successfully. Previous DB saved as jobs.db.bak.", "success")
+            f.save(upload_path)
+            if not _is_tracker_db(upload_path):
+                flash("That file is not a Job Tracker database.", "error")
+                return redirect(url_for("restore_db"))
+            backed_up = _backup_db()
+            os.replace(upload_path, DB)
+            # Migrate older schemas. No backup here: it would overwrite the
+            # copy of the previous database that was just made.
+            init_db(backup=False)
+            message = "Database restored successfully."
+            if backed_up:
+                message += " Previous DB saved as jobs.db.bak."
+            flash(message, "success")
         except Exception as e:
             flash(f"Restore failed: {e}", "error")
+        finally:
+            if os.path.exists(upload_path):
+                os.remove(upload_path)
         return redirect(url_for("dashboard"))
     return render_template("restore_db.html")
 
@@ -2672,9 +2723,10 @@ def edit_contact(contact_id):
     return render_template("edit_contact.html", contact=contact)
 
 
-init_db()
-
 if __name__ == "__main__":
+    # Only a real start touches the database and uploads; importing must not.
+    init_db()
+    _cleanup_orphaned_pending_uploads()
     import socket
 
     def get_local_ip():

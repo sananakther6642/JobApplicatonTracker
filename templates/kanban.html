@@ -348,8 +348,8 @@ function returnToStack(e, jobId) {
   updateCount('applied');
   updateReturnButtons(card, 'applied');
 
-  // Call reset-to-applied which resets status AND clears spurious
-  // Kanban stage entries from the timeline, leaving only the initial application.
+  // Call reset-to-applied which resets status AND removes the stage entries
+  // the app added to the timeline. Events the user added are kept.
   fetch(`/job/${jobId}/reset-to-applied`, { method: 'POST' })
     .then(r => r.json())
     .then(data => {
