@@ -194,8 +194,8 @@ function renderCalendar() {
         const color = '#4f46e5';
         html += `<a class="cal-event" href="/job/${e.job_id}"
           style="background:${color}22;color:${color};border:1px solid ${color}44"
-          title="${e.company} — ${e.round_name}">
-          ${e.company}
+          title="${escHTML(e.company)} — ${escHTML(e.round_name)}">
+          ${escHTML(e.company)}
         </a>`;
       });
       if (evts.length > 3) {

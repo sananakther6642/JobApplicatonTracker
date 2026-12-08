@@ -168,7 +168,8 @@ function closeDropdown() {
 }
 
 document.addEventListener('click', e => {
-  if (!DD.contains(e.target) && e.target !== _activeInput) closeDropdown();
+  // A clicked placeholder is already replaced by its input (detached): ignore it
+  if (e.target.isConnected && !DD.contains(e.target) && e.target !== _activeInput) closeDropdown();
 });
 document.getElementById('ph-backdrop').addEventListener('mousedown', e => {
   e.preventDefault();
@@ -230,12 +231,12 @@ function showDropdown(input, suggestions, placeholder) {
   const ddH = DD.offsetHeight;
   const spaceBelow = window.innerHeight - rect.bottom - 8;
   if (spaceBelow >= ddH || spaceBelow >= 120) {
-    DD.style.top = (rect.bottom + window.scrollY + 6) + 'px';
+    DD.style.top = (rect.bottom + 6) + 'px';
   } else {
-    DD.style.top = (rect.top + window.scrollY - ddH - 6) + 'px';
+    DD.style.top = (rect.top - ddH - 6) + 'px';
   }
   // left-align to input, never overflow right edge
-  const leftRaw = rect.left + window.scrollX;
+  const leftRaw = rect.left;
   DD.style.left = Math.max(8, Math.min(leftRaw, window.innerWidth - DD.offsetWidth - 8)) + 'px';
 }
 
@@ -259,9 +260,6 @@ function appendItem(s) {
   DD.appendChild(el);
 }
 
-function escHTML(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
 
 // ── Store raw templates ───────────────────────────────────────────────────────
 const RAW_SUBJECTS = {};
@@ -431,7 +429,7 @@ function getMatchedJobIds(idx) {
 
 function logEmailUsed(idx, tplTitle, type) {
   const jobIds = getMatchedJobIds(idx);
-  if (!jobIds.length) return;  // no matched job → nothing to log
+  if (jobIds.length !== 1) return;  // log only when exactly one job matches
 
   const filled = filledValues[idx] || {};
   const company = filled['COMPANY'] || '';
@@ -495,7 +493,6 @@ function copySubject(idx) {
     const btn = document.getElementById('copy-subj-' + idx);
     btn.textContent = '✓ Copied';
     setTimeout(() => btn.textContent = '📋 Copy Subject', 2000);
-    logEmailUsed(String(idx), getTplTitle(idx), 'subject');
   }).catch(() => showToast('Could not copy — select text manually', null, 4000));
 }
 

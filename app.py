@@ -526,11 +526,13 @@ def dashboard():
     today_plus7 = (date.today() + timedelta(days=7)).isoformat()
 
     with get_db() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
+        total = conn.execute(
+            "SELECT COUNT(*) FROM jobs WHERE (archived = 0 OR archived IS NULL)"
+        ).fetchone()[0]
         counts = {}
         for s in STATUSES:
             counts[s] = conn.execute(
-                "SELECT COUNT(*) FROM jobs WHERE status=?", (s,)
+                "SELECT COUNT(*) FROM jobs WHERE status=? AND (archived = 0 OR archived IS NULL)", (s,)
             ).fetchone()[0]
 
         kanban_statuses = ["applied", "screening", "phone_interview",
@@ -538,7 +540,8 @@ def dashboard():
         kanban = {}
         for s in kanban_statuses:
             kanban[s] = conn.execute(
-                "SELECT * FROM jobs WHERE status=? ORDER BY applied_date DESC", (s,)
+                "SELECT * FROM jobs WHERE status=? AND (archived = 0 OR archived IS NULL) "
+                "ORDER BY applied_date DESC", (s,)
             ).fetchall()
 
         activity = conn.execute("""
@@ -550,6 +553,7 @@ def dashboard():
         followups = conn.execute("""
             SELECT * FROM jobs
             WHERE status NOT IN ('offer','rejected','withdrawn')
+            AND (archived = 0 OR archived IS NULL)
             AND (
                 (follow_up_date != '' AND follow_up_date IS NOT NULL AND follow_up_date <= ?)
                 OR (
@@ -565,6 +569,7 @@ def dashboard():
             SELECT * FROM jobs
             WHERE offer_deadline != '' AND offer_deadline IS NOT NULL
             AND offer_deadline >= ? AND offer_deadline <= ?
+            AND (archived = 0 OR archived IS NULL)
             ORDER BY offer_deadline ASC
         """, (today, today_plus7)).fetchall()
 
@@ -600,6 +605,7 @@ def dashboard():
             SELECT * FROM jobs
             WHERE next_action != '' AND next_action IS NOT NULL
             AND status NOT IN ('rejected','withdrawn','ghosted','offer')
+            AND (archived = 0 OR archived IS NULL)
             ORDER BY applied_date ASC
         """).fetchall()
 
@@ -670,17 +676,19 @@ def dashboard():
             heatmap_weeks_mini.append(week)
 
         reached_interview = conn.execute("""
-            SELECT COUNT(DISTINCT id) FROM jobs WHERE
+            SELECT COUNT(DISTINCT id) FROM jobs WHERE (archived = 0 OR archived IS NULL) AND (
             status IN ('phone_interview', 'technical_interview', 'final_interview', 'offer')
             OR (status = 'rejected' AND rejection_reason LIKE 'Post rejection%')
             OR (status = 'rejected' AND id IN (SELECT job_id FROM timeline WHERE notes LIKE 'Post rejection%'))
             OR id IN (SELECT job_id FROM interview_rounds)
             OR id IN (SELECT job_id FROM timeline WHERE event IN ('Phone Interview', 'Technical Interview', 'Final Interview', 'Screening'))
+            )
         """).fetchone()[0]
 
         early_rejections = conn.execute("""
             SELECT COUNT(*) FROM jobs 
             WHERE status='rejected' AND (rejection_reason LIKE 'Early rejection%' OR rejection_reason LIKE 'Early%')
+            AND (archived = 0 OR archived IS NULL)
         """).fetchone()[0]
 
     offer_rate = round(counts.get("offer", 0) / total * 100, 1) if total > 0 else 0

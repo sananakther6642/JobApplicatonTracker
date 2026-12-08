@@ -1,6 +1,7 @@
 """Integration tests for Flask routes using test client."""
 import io
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -485,3 +486,39 @@ class TestRejectionReason:
                    (sample_job["id"], "Rejected", "Post rejection - after interview"))
         db.commit()
         assert b"1 of 1 reached interview stage" in client.get("/stats").data
+
+
+def test_dashboard_grid_columns_can_shrink(client):
+    html = client.get("/").data
+    assert b'class="dashboard-grid"' in html
+    assert html.count(b"flex-direction:column;gap:14px;min-width:0") == 2
+
+
+def _archived_job(db):
+    db.execute("INSERT INTO jobs (company, role, status, applied_date, archived, next_action) "
+               "VALUES ('Hidden Co','QA','applied','2026-07-01',1,'ping')")
+    db.commit()
+
+
+def test_dashboard_hides_archived(client, db):
+    _archived_job(db)
+    assert b"Hidden Co" not in client.get("/").data.split(b"Recent Activity")[0]
+
+
+def test_archived_filter_kept_in_live_search(client):
+    assert b'archived: "1"' in client.get("/applications?archived=1").data
+
+
+def test_archived_filter_kept_in_pagination(client, db):
+    for _ in range(60):
+        _archived_job(db)
+    html = client.get("/applications?archived=1").data.decode()
+    next_pages = re.findall(r'href="([^"]*page=2[^"]*)"', html)
+    assert next_pages and all("archived=1" in link for link in next_pages)
+
+
+def test_contact_delete_has_valid_confirm(client, db):
+    db.execute("INSERT INTO contacts (name) VALUES ('Jane Doe')")
+    db.commit()
+    expected = b"""onsubmit='return confirm("Delete " + "Jane Doe" + "?")'"""
+    assert expected in client.get("/contacts").data

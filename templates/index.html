@@ -123,7 +123,7 @@ const STATUS_CLASS_MAP = {
         {% endif %}
 
         <!-- Actions -->
-<div style="display:flex;gap:6px;flex-shrink:0;margin-left:4px" onclick="event.stopPropagation()">
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:4px" onclick="event.stopPropagation()">
           {% set pscore = priority_scores.get(job.id, 0) %}
           {% if pscore >= 60 %}
           <span title="Priority: High" style="font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;background:#fef2f2;color:#ef4444;border:1px solid #fecaca">🔥 High</span>
@@ -161,7 +161,7 @@ const STATUS_CLASS_MAP = {
           {% endif %}
         </div>
 
-        <div style="text-align:right;flex-shrink:0">
+        <div style="text-align:right;max-width:45%;min-width:0">
           <div style="font-size:12px;color:var(--text2);font-weight:500">{{ job.applied_date or '—' }}</div>
           {% if d_ago is not none %}
           <div style="font-size:11px;font-weight:700;{% if d_ago <= 7 %}color:var(--success){% elif d_ago <= 14 %}color:var(--warn){% else %}color:var(--danger){% endif %}">{{ d_ago }}d ago</div>
@@ -209,7 +209,7 @@ const STATUS_CLASS_MAP = {
 <!-- Pagination -->
 {% if total_pages > 1 %}
 <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:24px;flex-wrap:wrap">
-  {% set base_args = {'search': current_search, 'status': current_status, 'sort': current_sort, 'order': current_order, 'tag': current_tag, 'starred': '1' if starred_only else ''} %}
+  {% set base_args = {'search': current_search, 'status': current_status, 'sort': current_sort, 'order': current_order, 'tag': current_tag, 'starred': '1' if starred_only else '', 'archived': '1' if show_archived else ''} %}
   {% if page > 1 %}
   <a href="{{ url_for('index', page=page-1, **base_args) }}" class="btn btn-secondary btn-sm">← Prev</a>
   {% else %}
@@ -278,7 +278,7 @@ function toggleStar(btn, jobId) {
       btn.dataset.starred = data.starred ? '1' : '0';
       btn.title = data.starred ? 'Unstar' : 'Star';
       btn.style.color = data.starred ? '#f59e0b' : 'var(--border2)';
-      const msg = data.starred ? `★ Starred ${company}` : `Unstarred ${company}`;
+      const msg = data.starred ? `★ Starred ${escHTML(company)}` : `Unstarred ${escHTML(company)}`;
       showToast(msg, null, 3000);
       if (CURRENT_FILTERS && CURRENT_FILTERS.starred === '1' && !data.starred) {
         const card = document.getElementById(`job-card-${jobId}`);
@@ -304,7 +304,7 @@ function deleteJob(jobId, company) {
   let deleteTimer = null;
   let deleted = false;
 
-  const toast = showToast(`Deleted <strong>${company}</strong>`, null, null);
+  const toast = showToast(`Deleted <strong>${escHTML(company)}</strong>`, null, null);
 
   function doDelete() {
     if (deleted) return;
@@ -339,7 +339,7 @@ function deleteJob(jobId, company) {
   })();
   // Re-build toast with undo
   const msgSpan = toast.querySelector('span');
-  if (msgSpan) msgSpan.innerHTML = `Deleted <strong>${company}</strong>`;
+  if (msgSpan) msgSpan.innerHTML = `Deleted <strong>${escHTML(company)}</strong>`;
   undoBtn.onclick = undoDelete;
 
   deleteTimer = setTimeout(doDelete, 1200);
@@ -554,6 +554,7 @@ const CURRENT_FILTERS = {
   status: {{ current_status | tojson }},
   tag: {{ current_tag | tojson }},
   starred: {{ ('1' if starred_only else '') | tojson }},
+  archived: {{ ('1' if show_archived else '') | tojson }},
 };
 
 function buildFilterURL() {
@@ -565,6 +566,7 @@ function buildFilterURL() {
   if (CURRENT_FILTERS.status) params.set('status', CURRENT_FILTERS.status);
   if (CURRENT_FILTERS.tag) params.set('tag', CURRENT_FILTERS.tag);
   if (CURRENT_FILTERS.starred) params.set('starred', CURRENT_FILTERS.starred);
+  if (CURRENT_FILTERS.archived) params.set('archived', CURRENT_FILTERS.archived);
   return '{{ url_for("index") }}?' + params.toString();
 }
 
