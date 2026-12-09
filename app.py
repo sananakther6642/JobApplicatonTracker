@@ -1,4 +1,5 @@
 import sqlite3
+import json
 import os
 import re
 import csv
@@ -267,6 +268,19 @@ def init_db(backup=True):
                 title TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
                 created_at TEXT DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS cold_emails (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                company TEXT DEFAULT '',
+                email TEXT NOT NULL,
+                address_source TEXT NOT NULL,
+                version TEXT DEFAULT 'A',
+                proof TEXT DEFAULT '',
+                sent_date TEXT NOT NULL,
+                followed_up_date TEXT DEFAULT '',
+                outcome TEXT DEFAULT 'none'
             );
 
             CREATE TABLE IF NOT EXISTS interview_checklist (
@@ -705,9 +719,13 @@ def dashboard():
     followup_due = [j for j in followups if (j["follow_up_date"] or "").strip() and
                     (j["follow_up_date"] or "").strip() <= today]
 
+    with get_db() as conn:
+        cold_due = sum(r["due"] for r in _cold_email_rows(conn))
+
     return render_template(
 
         "dashboard.html",
+        cold_due=cold_due,
         total=total,
         counts=counts,
         kanban=kanban,
@@ -2452,6 +2470,16 @@ Best regards,
 ]
 
 
+def own_email_templates():
+    """Personal templates kept beside the database, outside the repository."""
+    try:
+        with open(os.path.join(os.path.dirname(DB), "my_email_templates.json"),
+                  encoding="utf-8") as fh:
+            return [t for t in json.load(fh) if {"title", "subject", "body"} <= set(t)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
 @app.route("/email-templates")
 def email_templates():
     with get_db() as conn:
@@ -2464,7 +2492,7 @@ def email_templates():
     settings = {r["key"]: r["value"] for r in settings_rows}
     return render_template(
         "email_templates.html",
-        templates=EMAIL_TEMPLATES,
+        templates=own_email_templates() + EMAIL_TEMPLATES,
         jobs=[dict(j) for j in jobs],
         settings=settings,
     )
@@ -2753,6 +2781,134 @@ def edit_contact(contact_id):
             flash("Contact updated.", "success")
             return redirect(url_for("contacts"))
     return render_template("edit_contact.html", contact=contact)
+
+
+# ---------------------------------------------------------------------------
+# Cold emails: a log of mail the user sends by hand. Nothing here sends or tracks.
+# ---------------------------------------------------------------------------
+
+ADDRESS_SOURCES = {
+    "ad": "Named in the job ad",
+    "introduction": "Given in an introduction",
+    "published": "Published by the person",
+}
+OUTCOMES = {
+    "none": "No reply", "no": "Said no", "name": "Gave a name",
+    "forward": "Forwarded", "interview": "Interview",
+}
+
+
+def _is_working_day(day):
+    year_end_break = (day.month == 12 and day.day >= 19) or (day.month == 1 and day.day <= 6)
+    return day.weekday() < 5 and not year_end_break
+
+
+def follow_up_due(sent, working_days=7):
+    day = sent
+    while working_days:
+        day += timedelta(days=1)
+        working_days -= _is_working_day(day)
+    return day
+
+
+def cold_email_verdict(outcomes):
+    """'stop' after 20 with no reply, 'slow' after 30 with no forward, else 'go'."""
+    if len(outcomes) >= 20 and all(o == "none" for o in outcomes):
+        return "stop"
+    if len(outcomes) >= 30 and not {"forward", "interview"} & set(outcomes):
+        return "slow"
+    return "go"
+
+
+def _cold_email_rows(conn):
+    today = date.today()
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM cold_emails ORDER BY sent_date DESC, id DESC")]
+    for row in rows:
+        due = follow_up_due(date.fromisoformat(row["sent_date"]))
+        waiting = row["outcome"] == "none" and not row["followed_up_date"]
+        row["follow_up_on"] = due.isoformat() if waiting else ""
+        row["due"] = waiting and due <= today and _is_working_day(today)
+    return rows
+
+
+@app.route("/cold-emails")
+def cold_emails():
+    with get_db() as conn:
+        rows = _cold_email_rows(conn)
+    week_start = (date.today() - timedelta(days=date.today().weekday())).isoformat()
+    return render_template(
+        "cold_emails.html",
+        rows=rows,
+        verdict=cold_email_verdict([r["outcome"] for r in rows]),
+        replies=sum(r["outcome"] != "none" for r in rows),
+        this_week=sum(r["sent_date"] >= week_start for r in rows),
+        sources=ADDRESS_SOURCES,
+        outcomes=OUTCOMES,
+        today=date.today().isoformat(),
+    )
+
+
+@app.route("/cold-emails/add", methods=["POST"])
+def add_cold_email():
+    form = {k: v.strip() for k, v in request.form.items()}
+    name, email = form.get("name", ""), form.get("email", "")
+    source = form.get("address_source", "")
+    try:
+        sent = date.fromisoformat(form.get("sent_date", "")).isoformat()
+    except ValueError:
+        sent = date.today().isoformat()
+    if not name or "@" not in email:
+        flash("Name and email address are required.", "error")
+        return redirect(url_for("cold_emails"))
+    if source not in ADDRESS_SOURCES:
+        flash("Choose where the address came from. Do not write to a guessed one.", "error")
+        return redirect(url_for("cold_emails"))
+    with get_db() as conn:
+        if conn.execute(
+            "SELECT 1 FROM cold_emails WHERE lower(email)=lower(?) AND outcome='no'", (email,)
+        ).fetchone():
+            flash("This address said no. Do not write to it again.", "error")
+            return redirect(url_for("cold_emails"))
+        conn.execute(
+            """INSERT INTO cold_emails (name, company, email, address_source, version, proof, sent_date)
+               VALUES (?,?,?,?,?,?,?)""",
+            (name, form.get("company", ""), email, source,
+             form.get("version", "A"), form.get("proof", ""), sent),
+        )
+        if not conn.execute(
+            "SELECT 1 FROM contacts WHERE lower(email)=lower(?)", (email,)
+        ).fetchone():
+            conn.execute(
+                "INSERT INTO contacts (name, email, company) VALUES (?,?,?)",
+                (name, email, form.get("company", "")),
+            )
+    flash(f"Logged the email to {name}.", "success")
+    return redirect(url_for("cold_emails"))
+
+
+@app.route("/cold-emails/<int:email_id>/update", methods=["POST"])
+def update_cold_email(email_id):
+    outcome = request.form.get("outcome", "")
+    if outcome in OUTCOMES:
+        with get_db() as conn:
+            conn.execute("UPDATE cold_emails SET outcome=? WHERE id=?", (outcome, email_id))
+    return redirect(url_for("cold_emails"))
+
+
+@app.route("/cold-emails/<int:email_id>/followed-up", methods=["POST"])
+def followed_up_cold_email(email_id):
+    with get_db() as conn:
+        conn.execute("UPDATE cold_emails SET followed_up_date=? WHERE id=?",
+                     (date.today().isoformat(), email_id))
+    return redirect(url_for("cold_emails"))
+
+
+@app.route("/cold-emails/<int:email_id>/delete", methods=["POST"])
+def delete_cold_email(email_id):
+    with get_db() as conn:
+        conn.execute("DELETE FROM cold_emails WHERE id=?", (email_id,))
+    return redirect(url_for("cold_emails"))
 
 
 if __name__ == "__main__":

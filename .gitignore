@@ -24,6 +24,7 @@ jobs.db
 jobs.db.bak
 *.db
 uploads/
+my_email_templates.json
 
 # Personal documents
 *.pdf

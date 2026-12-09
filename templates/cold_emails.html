@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Cold emails - JAT{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <h1>Cold emails <span style="font-size:14px;font-weight:400;color:var(--text2)">({{ rows|length }})</span></h1>
+  <a href="{{ url_for('email_templates') }}" class="btn btn-secondary btn-sm">Templates</a>
+</div>
+
+<div class="card" style="padding:14px 20px;margin-bottom:20px">
+  <div style="font-weight:600">{{ this_week }} of 5 this week · {{ replies }} replies from {{ rows|length }} sent</div>
+  {% if verdict == 'stop' %}
+  <div style="color:var(--danger);font-weight:700">Stop: 20 or more emails and no reply.</div>
+  {% elif verdict == 'slow' %}
+  <div style="color:var(--danger);font-weight:700">Slow down to 2 a week: 30 or more emails and nobody forwarded one.</div>
+  {% endif %}
+  <div style="font-size:12px;color:var(--text2)">You send each email yourself. Follow up once, after 7 working days. No emails from 19 December to 6 January.</div>
+</div>
+
+<div class="stack-grid" style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start">
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    {% for r in rows %}
+    <div class="card" style="padding:14px 20px">
+      <div style="font-weight:700">{{ r.name }}{% if r.company %} · {{ r.company }}{% endif %}</div>
+      <div style="font-size:12px;color:var(--text2)">
+        {{ r.email }} · sent {{ r.sent_date }} · version {{ r.version }} · {{ sources[r.address_source] }}{% if r.proof %} · {{ r.proof }}{% endif %}
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        <form method="post" action="{{ url_for('update_cold_email', email_id=r.id) }}" style="margin:0">
+          <select name="outcome" class="form-input" onchange="this.form.submit()" aria-label="Outcome">
+            {% for key, label in outcomes.items() %}
+            <option value="{{ key }}" {% if r.outcome == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        {% if r.due %}
+        <span style="color:var(--danger);font-weight:700;font-size:12px">Follow up due</span>
+        <form method="post" action="{{ url_for('followed_up_cold_email', email_id=r.id) }}" style="margin:0">
+          <button type="submit" class="btn btn-secondary btn-sm">I followed up</button>
+        </form>
+        {% elif r.follow_up_on %}
+        <span style="font-size:12px;color:var(--text3)">follow up from {{ r.follow_up_on }}</span>
+        {% elif r.followed_up_date %}
+        <span style="font-size:12px;color:var(--text3)">followed up {{ r.followed_up_date }}</span>
+        {% endif %}
+        <form method="post" action="{{ url_for('delete_cold_email', email_id=r.id) }}"
+              onsubmit='return confirm("Delete this entry?")' style="margin:0 0 0 auto">
+          <button type="submit" class="btn btn-danger btn-sm" title="Delete">🗑</button>
+        </form>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty"><p>No emails logged yet.</p></div>
+    {% endfor %}
+  </div>
+
+  <div class="card" style="padding:20px 24px">
+    <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);margin-bottom:16px">Log a sent email</div>
+    <form method="post" action="{{ url_for('add_cold_email') }}">
+      <div class="form-group">
+        <label class="form-label">Name *</label>
+        <input class="form-input" type="text" name="name" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Company</label>
+        <input class="form-input" type="text" name="company">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email *</label>
+        <input class="form-input" type="email" name="email" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Where the address came from *</label>
+        <select class="form-input" name="address_source" required>
+          <option value="">Choose…</option>
+          {% for key, label in sources.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Version</label>
+        <select class="form-input" name="version">
+          <option value="A">A: after applying</option>
+          <option value="B">B: no open role</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Proof used</label>
+        <input class="form-input" type="text" name="proof" placeholder="Which work example">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Sent on</label>
+        <input class="form-input" type="date" name="sent_date" value="{{ today }}">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">Log email</button>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

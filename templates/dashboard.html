@@ -16,6 +16,12 @@
   </div>
 </div>
 
+{% if cold_due %}
+<a href="{{ url_for('cold_emails') }}" class="card" style="display:block;padding:12px 20px;margin-bottom:16px;color:var(--danger);font-weight:600">
+  {{ cold_due }} cold email follow-up{{ 's' if cold_due != 1 }} due
+</a>
+{% endif %}
+
 <!-- ── KPI row ── -->
 <div class="kpi-grid" style="margin-bottom:20px">
   <div class="kpi">
