@@ -500,6 +500,7 @@
     <a href="{{ url_for('offers') }}" class="nav-link {% if request.endpoint == 'offers' %}active{% endif %}">Offers</a>
     <a href="{{ url_for('email_templates') }}" class="nav-link {% if request.endpoint == 'email_templates' %}active{% endif %}">Emails</a>
     <a href="{{ url_for('contacts') }}" class="nav-link {% if request.endpoint in ['contacts','edit_contact'] %}active{% endif %}">Contacts</a>
+    <a href="{{ url_for('cold_emails') }}" class="nav-link {% if request.endpoint == 'cold_emails' %}active{% endif %}">Cold emails</a>
   </div>
   <!-- Right-side nav actions -->
   <div class="nav-end">

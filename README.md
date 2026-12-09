@@ -170,6 +170,12 @@ Click any `[PLACEHOLDER]` → dropdown shows real data from your saved jobs:
 
 Copy body → **automatically logs to job timeline.** No manual note needed.
 
+To add your own templates, put a `my_email_templates.json` file next to `jobs.db`: a list of objects with `title`, `subject` and `body`. Git ignores it.
+
+### Cold email log
+
+Record each email you send yourself: the recipient, where you got the address and what came back. The app reminds you to follow up once after 7 working days, skips 19 December to 6 January, and tells you to stop after 20 emails without a reply. It does not send mail or track opens.
+
 ---
 
 ## Keyboard Shortcuts
