@@ -248,6 +248,18 @@ class TestBulkUpdate:
         updated = db.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
         assert updated["status"] == "screening"
 
+    def test_bulk_reject_keeps_a_typed_reason(self, client, sample_job, db):
+        job_id = sample_job["id"]
+        db.execute("UPDATE jobs SET rejection_reason='Needs C1 German' WHERE id=?", (job_id,))
+        db.commit()
+        client.post("/bulk-update", data={
+            "job_ids": str(job_id),
+            "new_status": "rejected",
+            "rejection_note": "Early rejection — application rejected before any interview",
+        })
+        updated = db.execute("SELECT rejection_reason FROM jobs WHERE id=?", (job_id,)).fetchone()
+        assert updated["rejection_reason"] == "Needs C1 German"
+
 
 class TestWeeklyAndMonthlyGoals:
     def test_set_and_clear_goals(self, client, db):

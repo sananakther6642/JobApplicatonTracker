@@ -2018,8 +2018,11 @@ def bulk_update():
                             (new_status, jid),
                         )
                         if new_status == "rejected" and rejection_note:
+                            # The Early/Post buttons send a generic note: it only fills an empty reason
+                            keep = rejection_note.startswith(REJECTION_STAGE_PREFIXES)
                             conn.execute(
-                                "UPDATE jobs SET rejection_reason=? WHERE id=?",
+                                "UPDATE jobs SET rejection_reason=? WHERE id=?"
+                                + (" AND (rejection_reason IS NULL OR rejection_reason='')" if keep else ""),
                                 (rejection_note, jid),
                             )
                         if not skip_timeline:
